@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CS2 Utility Board</title>
+<style>
+:root{
+  --bg:#0e1014;--panel:#161920;--panel2:#1d2129;--line:#2a2f3a;--text:#e7e9ee;--muted:#8b94a5;--accent:#4fa3ff;
+  --notes-h:30vh;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--text);font:14px/1.4 system-ui,"Segoe UI",Roboto,sans-serif;
+  display:grid;grid-template-rows:auto auto 1fr 6px var(--notes-h);height:100vh;overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+button{background:var(--panel2);border:1px solid var(--line);border-radius:6px;padding:5px 10px;cursor:pointer}
+button:hover{border-color:#3d4452;background:#232833}
+button.on{background:var(--accent);border-color:var(--accent);color:#06101d;font-weight:600}
+.muted{color:var(--muted)}
+
+/* header */
+header{display:flex;align-items:center;gap:12px;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line);overflow-x:auto}
+header h1{font-size:15px;margin:0 6px 0 0;white-space:nowrap;letter-spacing:.3px}
+#maps{display:flex;gap:4px;flex:1}
+#maps button{white-space:nowrap}
+#maps .gear{padding:5px 7px}
+.hdr-right{display:flex;gap:6px}
+
+/* toolbar */
+#toolbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:7px 12px;background:var(--panel);border-bottom:1px solid var(--line)}
+.group{display:flex;align-items:center;gap:4px}
+.group>span{color:var(--muted);font-size:12px;margin-right:2px}
+.chip{display:inline-flex;align-items:center;gap:6px}
+.dot{width:10px;height:10px;border-radius:50%;display:inline-block;flex:none}
+.chip.off{opacity:.35}
+#editBtn{font-weight:600}
+#editBtn.on{background:#ff9f1c;border-color:#ff9f1c}
+#editTools{display:none}
+body.editing #editTools{display:flex}
+#hint{color:#ffcf7a;font-size:12px}
+kbd{background:#2a2f3a;border-radius:3px;padding:0 4px;font-size:11px}
+
+/* stage */
+#stage{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;min-height:0}
+#board{position:relative;display:none}
+#board img{width:100%;height:100%;display:block;user-select:none;-webkit-user-drag:none}
+#board svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
+body.editing #board svg{cursor:crosshair}
+.mk{cursor:pointer}
+body.editing .mk{cursor:grab}
+.lu{transition:opacity .12s}
+svg.has-hl .lu:not(.hl){opacity:.15}
+.lu.hl .mk{filter:drop-shadow(0 0 4px #fff)}
+#placeholder{display:none;text-align:center;max-width:460px;padding:30px;border:2px dashed var(--line);border-radius:14px;color:var(--muted)}
+#placeholder.drag,#shotZone.drag{border-color:var(--accent);color:var(--text)}
+#placeholder h2{color:var(--text);margin:0 0 8px;font-size:18px}
+#placeholder .row{display:flex;gap:8px;justify-content:center;margin-top:14px}
+
+/* notes */
+#resizer{cursor:row-resize;background:var(--line)}
+#resizer:hover{background:var(--accent)}
+#notes{overflow:auto;padding:10px 12px;background:var(--panel)}
+#notes .empty{color:var(--muted);padding:10px}
+#cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:8px}
+.card{display:flex;gap:10px;background:var(--panel2);border:1px solid var(--line);border-left:4px solid var(--c);border-radius:8px;padding:8px 10px;cursor:pointer}
+.card.hl{border-color:var(--c);box-shadow:0 0 0 1px var(--c)}
+.card .num{flex:none;width:26px;height:26px;border-radius:50%;background:var(--c);color:#0e1014;font-weight:700;display:grid;place-items:center;font-size:13px}
+.card .body{flex:1;min-width:0}
+.card .title{font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.card .tags{display:flex;gap:4px;flex-wrap:wrap;margin:3px 0}
+.tag{font-size:11px;padding:1px 6px;border-radius:10px;background:#2a2f3a;color:#c6ccd6}
+.card .desc{white-space:pre-wrap;color:#c9ced8;font-size:13px}
+.card .thumb{flex:none;width:110px;height:66px;border-radius:5px;object-fit:cover;border:1px solid var(--line)}
+
+/* tooltip */
+#tip{position:fixed;z-index:20;pointer-events:none;display:none;max-width:460px;background:#0b0d11ee;border:1px solid var(--line);border-radius:10px;padding:8px;box-shadow:0 10px 30px #000a}
+#tip img{display:block;max-width:440px;max-height:300px;border-radius:6px;margin-bottom:6px}
+#tip .t{font-weight:600}
+#tip .d{white-space:pre-wrap;color:#c9ced8;font-size:13px;margin-top:3px}
+#tip .noshot{color:var(--muted);font-size:12px;font-style:italic;margin-bottom:4px}
+
+/* dialog */
+dialog{background:var(--panel);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:0;width:min(560px,94vw)}
+dialog::backdrop{background:#000a}
+.dlg-h{padding:12px 16px;border-bottom:1px solid var(--line);font-weight:600}
+.dlg-b{padding:14px 16px;display:grid;gap:10px}
+.dlg-f{padding:12px 16px;border-top:1px solid var(--line);display:flex;gap:8px}
+.dlg-f .sp{flex:1}
+label.f{display:grid;gap:4px;font-size:12px;color:var(--muted)}
+input[type=text],select,textarea{background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:7px 9px;width:100%}
+textarea{min-height:80px;resize:vertical}
+.row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+#typePick{display:flex;gap:4px;flex-wrap:wrap}
+#shotZone{border:2px dashed var(--line);border-radius:8px;padding:10px;text-align:center;color:var(--muted);font-size:13px}
+#shotZone img{max-width:100%;max-height:220px;border-radius:6px;display:block;margin:0 auto 8px}
+.danger{color:#ff7a7a}
+
+#lightbox{position:fixed;inset:0;background:#000d;display:none;place-items:center;z-index:30;cursor:zoom-out}
+#lightbox img{max-width:96vw;max-height:94vh;border-radius:8px}
+#toast{position:fixed;bottom:18px;left:50%;transform:translateX(-50%);background:#232833;border:1px solid var(--line);padding:8px 14px;border-radius:8px;display:none;z-index:40}
+</style>
+</head>
+<body>
+<header>
+  <h1>CS2 Utility Board</h1>
+  <div id="maps"></div>
+  <div class="hdr-right">
+    <button id="exportBtn" title="Download a backup of all maps, lineups and screenshots">Export</button>
+    <button id="importBtn" title="Restore from a backup file">Import</button>
+    <input type="file" id="importFile" accept="application/json,.json" hidden>
+  </div>
+</header>
+
+<div id="toolbar">
+  <button id="editBtn" title="Toggle edit mode (E)">✎ Edit</button>
+  <div class="group" id="editTools">
+    <span>Place:</span>
+    <span id="placeTypes" class="group"></span>
+    <span id="hint">Click throw spot → click landing spot · drag points to move · <kbd>Esc</kbd> cancel</span>
+  </div>
+  <div class="group" style="margin-left:auto">
+    <span>Show:</span>
+    <span id="typeFilters" class="group"></span>
+  </div>
+  <div class="group">
+    <span>Side:</span>
+    <button data-side="all" class="on">All</button>
+    <button data-side="T">T</button>
+    <button data-side="CT">CT</button>
+  </div>
+</div>
+
+<main id="stage">
+  <div id="placeholder">
+    <h2>No radar image for <span id="phName"></span></h2>
+    <div>Drop a top-down radar image here, paste one with <kbd>Ctrl</kbd>+<kbd>V</kbd>, or choose a file / URL.</div>
+    <div class="row">
+      <button id="phFile">Choose image…</button>
+      <button id="phUrl">Use image URL…</button>
+    </div>
+    <input type="file" id="radarFile" accept="image/*" hidden>
+  </div>
+  <div id="board">
+    <img id="radar" alt="">
+    <svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+</main>
+
+<div id="resizer" title="Drag to resize notes"></div>
+<section id="notes"><div id="cards"></div></section>
+
+<div id="tip"></div>
+<div id="lightbox"><img alt=""></div>
+<div id="toast"></div>
+
+<dialog id="dlg">
+  <div class="dlg-h" id="dlgTitle">Lineup</div>
+  <div class="dlg-b">
+    <label class="f">Name
+      <input type="text" id="fTitle" placeholder="e.g. Window smoke from T spawn">
+    </label>
+    <div class="f" style="display:grid;gap:4px;font-size:12px;color:var(--muted)">Utility
+      <div id="typePick"></div>
+    </div>
+    <div class="row2">
+      <label class="f">Side
+        <select id="fSide"><option>T</option><option>CT</option><option value="Both">Both</option></select>
+      </label>
+      <label class="f">Throw
+        <input type="text" id="fTech" list="techList" placeholder="e.g. Jump throw">
+        <datalist id="techList"></datalist>
+      </label>
+    </div>
+    <label class="f">Notes
+      <textarea id="fDesc" placeholder="Where to stand, what to aim at, timing, when to use it…"></textarea>
+    </label>
+    <div id="shotZone">
+      <div id="shotPreview"></div>
+      <div>Lineup screenshot: drop it here, paste with <kbd>Ctrl</kbd>+<kbd>V</kbd>, or
+        <button type="button" id="shotPick">choose file</button>
+        <button type="button" id="shotRemove" style="display:none">remove</button></div>
+      <input type="file" id="shotFile" accept="image/*" hidden>
+    </div>
+  </div>
+  <div class="dlg-f">
+    <button type="button" id="dlgDelete" class="danger">Delete</button>
+    <span class="sp"></span>
+    <button type="button" id="dlgCancel">Cancel</button>
+    <button type="button" id="dlgSave" class="on">Save</button>
+  </div>
+</dialog>
+
+<script>
+const TYPES = {
+  smoke:   {label:'Smoke',   color:'#d5dde3', key:'s'},
+  flash:   {label:'Flash',   color:'#ffd54a', key:'f'},
+  molotov: {label:'Molotov', color:'#ff6b3d', key:'m'},
+  he:      {label:'HE',      color:'#5fd16a', key:'h'},
+};
+const TECHS = ['Stand throw','Jump throw','Run + jump throw','Walk + jump throw','Crouch throw','Right-click (underhand)','Left + right click','W + jump throw'];
+// Official Valve radar images, auto-extracted from each CS2 update by github.com/MurkyYT/cs2-map-icons
+const RADAR_BASE = 'https://raw.githubusercontent.com/MurkyYT/cs2-map-icons/main/images/radars/';
+const DEFAULT_MAPS = [ // current Premier pool first, then recent pool maps
+  ['Ancient','de_ancient'],['Anubis','de_anubis'],['Cache','de_cache'],['Dust II','de_dust2'],['Inferno','de_inferno'],
+  ['Mirage','de_mirage'],['Nuke','de_nuke'],['Nuke (Lower)','de_nuke_lower'],['Overpass','de_overpass'],['Train','de_train'],['Vertigo','de_vertigo'],
+];
+const officialRadar = file => RADAR_BASE + file + '_radar_psd.png';
+
+const $ = s => document.querySelector(s);
+const uid = () => Math.random().toString(36).slice(2,9) + Date.now().toString(36).slice(-4);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const clamp01 = p => ({x:Math.min(1,Math.max(0,p.x)), y:Math.min(1,Math.max(0,p.y))});
+
+let db = null, state, images = new Map();
+const ui = {edit:false, placeType:'smoke', side:'all', show:new Set(Object.keys(TYPES)),
+            pending:null, mouse:null, hl:null, drag:null, down:null, draft:null, lastSide:'T'};
+let nat = {w:1024, h:1024};
+
+/* ---------- storage (IndexedDB) ---------- */
+function openDB(){
+  return new Promise((res,rej)=>{
+    setTimeout(()=>rej(new Error('IndexedDB timed out')), 3000);
+    const r = indexedDB.open('cs2-utility-board', 1);
+    r.onupgradeneeded = () => { r.result.createObjectStore('kv'); r.result.createObjectStore('img'); };
+    r.onsuccess = () => res(r.result);
+    r.onerror = () => rej(r.error);
+  });
+}
+function tx(store, mode, fn){
+  if(!db) return Promise.resolve();
+  return new Promise((res,rej)=>{
+    const t = db.transaction(store, mode);
+    const req = fn(t.objectStore(store));
+    t.oncomplete = () => res(req ? req.result : undefined);
+    t.onerror = t.onabort = () => rej(t.error);
+  });
+}
+let saveTimer;
+function save(){
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(()=>tx('kv','readwrite',s=>s.put(state,'state')).catch(e=>toast('Save failed: '+e)), 200);
+}
+async function putImg(data){ const id = uid(); images.set(id,data); await tx('img','readwrite',s=>s.put(data,id)); return id; }
+async function delImg(id){ if(!id) return; images.delete(id); await tx('img','readwrite',s=>s.delete(id)); }
+function loadAllImgs(){
+  if(!db) return;
+  return new Promise((res,rej)=>{
+    const c = db.transaction('img').objectStore('img').openCursor();
+    c.onsuccess = () => { const cur = c.result; if(cur){ images.set(cur.key, cur.value); cur.continue(); } else res(); };
+    c.onerror = () => rej(c.error);
+  });
+}
+function freshState(){
+  const maps = DEFAULT_MAPS.map(([name,file]) => ({id:uid(), name, radar:null, defaultRadar:officialRadar(file), lineups:[]}));
+  return {version:1, current:maps[0].id, maps};
+}
+
+// Give older saves the official radar links and add any default maps they're missing (e.g. Cache).
+function migrate(){
+  DEFAULT_MAPS.forEach(([name,file], i) => {
+    let m = state.maps.find(x => x.name.toLowerCase() === name.toLowerCase());
+    if(!m){ m = {id:uid(), name, radar:null, lineups:[]}; state.maps.splice(Math.min(i, state.maps.length), 0, m); }
+    if(!m.defaultRadar) m.defaultRadar = officialRadar(file);
+  });
+}
+// Keep a local copy of an official radar so it still shows offline (raw.githubusercontent allows CORS).
+const caching = new Set();
+async function cacheRadar(m){
+  if(m.radar || !m.defaultRadar || caching.has(m.id) || !db) return;
+  caching.add(m.id);
+  try{
+    const r = await fetch(m.defaultRadar); if(!r.ok) throw 0;
+    const blob = await r.blob();
+    const data = await new Promise((res,rej)=>{ const fr=new FileReader(); fr.onload=()=>res(fr.result); fr.onerror=rej; fr.readAsDataURL(blob); });
+    if(!m.radar){ m.radar = await putImg(data); save(); }
+  }catch{} finally{ caching.delete(m.id); }
+}
+
+/* ---------- images ---------- */
+async function fileToData(file, max){
+  const bmp = await createImageBitmap(file);
+  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width*k); c.height = Math.round(bmp.height*k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  return c.toDataURL('image/webp', 0.88);
+}
+
+/* ---------- helpers ---------- */
+const curMap = () => state.maps.find(m=>m.id===state.current) || state.maps[0];
+const findLu = id => curMap().lineups.find(l=>l.id===id);
+const visible = l => ui.show.has(l.type) && (ui.side==='all' || l.side===ui.side || l.side==='Both');
+function toast(msg){ const t=$('#toast'); t.textContent=msg; t.style.display='block'; clearTimeout(t._h); t._h=setTimeout(()=>t.style.display='none',2200); }
+
+/* ---------- render ---------- */
+function renderMaps(){
+  const box = $('#maps'); box.innerHTML = '';
+  for(const m of state.maps){
+    const b = document.createElement('button');
+    b.textContent = m.name + (m.lineups.length ? ` (${m.lineups.length})` : '');
+    b.className = m.id===state.current ? 'on' : '';
+    b.onclick = () => { state.current = m.id; ui.pending=null; ui.hl=null; save(); renderAll(); };
+    box.appendChild(b);
+  }
+  if(ui.edit){
+    const g = document.createElement('button'); g.className='gear'; g.textContent='⚙ Map'; g.title='Rename / change radar / delete current map';
+    g.onclick = mapMenu; box.appendChild(g);
+    const a = document.createElement('button'); a.textContent='+ Map'; a.onclick = addMap; box.appendChild(a);
+  }
+}
+
+function renderToolbar(){
+  const pt = $('#placeTypes'); pt.innerHTML='';
+  const tf = $('#typeFilters'); tf.innerHTML='';
+  for(const [k,t] of Object.entries(TYPES)){
+    const b = document.createElement('button');
+    b.className = 'chip' + (ui.placeType===k?' on':'');
+    b.innerHTML = `<span class="dot" style="background:${t.color}"></span>${t.label} <kbd>${t.key.toUpperCase()}</kbd>`;
+    b.onclick = () => { ui.placeType=k; renderToolbar(); };
+    pt.appendChild(b);
+    const f = document.createElement('button');
+    f.className = 'chip' + (ui.show.has(k)?'':' off');
+    f.innerHTML = `<span class="dot" style="background:${t.color}"></span>${t.label}`;
+    f.onclick = () => { ui.show.has(k)?ui.show.delete(k):ui.show.add(k); renderToolbar(); renderMarkers(); renderNotes(); };
+    tf.appendChild(f);
+  }
+  document.querySelectorAll('[data-side]').forEach(b=>b.classList.toggle('on', b.dataset.side===ui.side));
+  $('#editBtn').classList.toggle('on', ui.edit);
+  $('#editBtn').textContent = ui.edit ? '✓ Done editing' : '✎ Edit';
+  document.body.classList.toggle('editing', ui.edit);
+}
+
+function renderBoard(){
+  const m = curMap();
+  const src = (m.radar && images.get(m.radar)) || m.defaultRadar;
+  $('#phName').textContent = m.name;
+  if(!src){ $('#board').style.display='none'; $('#placeholder').style.display='block'; return; }
+  $('#placeholder').style.display='none'; $('#board').style.display='block';
+  const img = $('#radar'), key = m.radar || m.defaultRadar;
+  if(img.dataset.key !== key){
+    img.dataset.key = key;
+    img.onload = () => { nat = {w:img.naturalWidth||1024, h:img.naturalHeight||1024}; layout(); renderMarkers(); cacheRadar(m); };
+    img.onerror = () => {
+      $('#board').style.display='none'; $('#placeholder').style.display='block';
+      toast(m.radar ? 'Could not load the radar image for '+m.name : 'Could not download the official radar for '+m.name+' (offline?) — add your own image');
+    };
+    img.src = src;
+  } else { layout(); renderMarkers(); }
+}
+
+function layout(){
+  const st = $('#stage').getBoundingClientRect();
+  const pad = 12, cw = st.width-pad*2, ch = st.height-pad*2;
+  const ar = nat.w/nat.h;
+  let w = cw, h = w/ar;
+  if(h > ch){ h = ch; w = h*ar; }
+  Object.assign($('#board').style, {width:Math.max(0,w)+'px', height:Math.max(0,h)+'px'});
+}
+
+function renderMarkers(){
+  const svg = $('#svg'), m = curMap(), W = nat.w, H = nat.h, u = W/1000;
+  const px = W / Math.max(1, $('#board').getBoundingClientRect().width || W); // map units per screen pixel
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  let s = `<rect class="bg" x="0" y="0" width="${W}" height="${H}" fill="transparent"/>`;
+  m.lineups.forEach((l,i)=>{
+    if(!visible(l)) return;
+    const c = TYPES[l.type].color, x1=l.from.x*W, y1=l.from.y*H, x2=l.to.x*W, y2=l.to.y*H;
+    const area = l.type==='smoke' ? 30 : l.type==='molotov' ? 22 : 0;
+    s += `<g class="lu${ui.hl===l.id?' hl':''}" data-id="${l.id}">`;
+    if(area) s += `<circle cx="${x2}" cy="${y2}" r="${area*u}" fill="${c}" fill-opacity=".13" stroke="${c}" stroke-opacity=".35" stroke-width="${1.5*u}" pointer-events="none"/>`;
+    s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="#000" stroke-opacity=".55" stroke-width="${4.5*px}" stroke-linecap="round" pointer-events="none"/>`;
+    s += `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${c}" stroke-width="${2.5*px}" stroke-dasharray="${9*px} ${6*px}" stroke-linecap="round" pointer-events="none"/>`;
+    s += `<circle class="mk" data-part="from" cx="${x1}" cy="${y1}" r="${7.5*px}" fill="#0e1014" stroke="${c}" stroke-width="${3.2*px}"/>`;
+    s += `<g class="mk" data-part="to"><circle cx="${x2}" cy="${y2}" r="${12*px}" fill="${c}" stroke="#0e1014" stroke-width="${2*px}"/>`;
+    s += `<text x="${x2}" y="${y2}" font-size="${13*px}" font-weight="700" fill="#0e1014" text-anchor="middle" dominant-baseline="central" pointer-events="none">${i+1}</text></g>`;
+    s += `</g>`;
+  });
+  if(ui.pending){
+    const c = TYPES[ui.placeType].color, x=ui.pending.x*W, y=ui.pending.y*H;
+    if(ui.mouse) s += `<line x1="${x}" y1="${y}" x2="${ui.mouse.x*W}" y2="${ui.mouse.y*H}" stroke="${c}" stroke-width="${2.5*px}" stroke-dasharray="${9*px} ${6*px}" pointer-events="none" opacity=".8"/>`;
+    s += `<circle cx="${x}" cy="${y}" r="${7.5*px}" fill="#0e1014" stroke="${c}" stroke-width="${3.2*px}" pointer-events="none"/>`;
+  }
+  svg.innerHTML = s;
+  svg.classList.toggle('has-hl', !!ui.hl);
+}
+
+function renderNotes(){
+  const m = curMap(), box = $('#cards');
+  const list = m.lineups.map((l,i)=>({l,n:i+1})).filter(x=>visible(x.l));
+  if(!list.length){
+    box.innerHTML = `<div class="empty">${m.lineups.length ? 'No lineups match the current filters.' :
+      (ui.edit ? 'Click a throw spot on the map, then the landing spot, to add your first lineup.' : 'No lineups yet — press ✎ Edit (or E) to add some.')}</div>`;
+    return;
+  }
+  box.innerHTML = list.map(({l,n})=>{
+    const t = TYPES[l.type], shot = l.img && images.get(l.img);
+    return `<div class="card${ui.hl===l.id?' hl':''}" data-id="${l.id}" style="--c:${t.color}">
+      <div class="num">${n}</div>
+      <div class="body">
+        <div class="title">${esc(l.title || t.label)}</div>
+        <div class="tags"><span class="tag">${t.label}</span><span class="tag">${esc(l.side)}</span>${l.tech?`<span class="tag">${esc(l.tech)}</span>`:''}</div>
+        ${l.desc?`<div class="desc">${esc(l.desc)}</div>`:''}
+      </div>
+      ${shot?`<img class="thumb" src="${shot}" alt="" data-full="${l.id}">`:''}
+    </div>`;
+  }).join('');
+}
+
+function renderAll(){ renderMaps(); renderToolbar(); renderBoard(); renderNotes(); }
+
+/* ---------- tooltip ---------- */
+function showTip(id, e){
+  const l = findLu(id); if(!l) return;
+  const tip = $('#tip'), t = TYPES[l.type], shot = l.img && images.get(l.img);
+  const n = curMap().lineups.indexOf(l)+1;
+  if(tip.dataset.id !== id){
+    tip.dataset.id = id;
+    tip.innerHTML = (shot ? `<img src="${shot}" alt="">` : `<div class="noshot">No screenshot yet${ui.edit?' — click to add one':''}</div>`) +
+      `<div class="t"><span class="dot" style="background:${t.color}"></span> #${n} ${esc(l.title || t.label)}</div>` +
+      `<div class="muted" style="font-size:12px">${t.label} · ${esc(l.side)}${l.tech?' · '+esc(l.tech):''}</div>` +
+      (l.desc ? `<div class="d">${esc(l.desc)}</div>` : '');
+  }
+  tip.style.display = 'block';
+  const r = tip.getBoundingClientRect(), pad = 16;
+  let x = e.clientX + pad, y = e.clientY + pad;
+  if(x + r.width > innerWidth) x = e.clientX - r.width - pad;
+  if(y + r.height > innerHeight) y = Math.max(4, e.clientY - r.height - pad);
+  tip.style.left = Math.max(4,x)+'px'; tip.style.top = y+'px';
+}
+function hideTip(){ const t=$('#tip'); t.style.display='none'; t.dataset.id=''; }
+
+/* ---------- board interaction ---------- */
+const svg = $('#svg');
+function svgPt(e){ const r = svg.getBoundingClientRect(); return {x:(e.clientX-r.left)/r.width, y:(e.clientY-r.top)/r.height}; }
+
+svg.addEventListener('pointerdown', e=>{
+  if(e.button !== 0) return;
+  const mk = e.target.closest('[data-part]');
+  if(mk && !ui.pending){
+    ui.drag = {id:mk.closest('[data-id]').dataset.id, part:mk.dataset.part, sx:e.clientX, sy:e.clientY, moved:false};
+    svg.setPointerCapture(e.pointerId); hideTip(); return;
+  }
+  ui.down = {sx:e.clientX, sy:e.clientY};
+});
+svg.addEventListener('pointermove', e=>{
+  const p = clamp01(svgPt(e)); ui.mouse = p;
+  if(ui.drag){
+    if(!ui.edit) return;
+    if(!ui.drag.moved && Math.hypot(e.clientX-ui.drag.sx, e.clientY-ui.drag.sy) < 4) return;
+    ui.drag.moved = true;
+    const l = findLu(ui.drag.id); if(l){ l[ui.drag.part] = p; renderMarkers(); }
+    return;
+  }
+  if(ui.pending){ renderMarkers(); hideTip(); return; }
+  const g = e.target.closest('[data-id]');
+  if(g && e.target.closest('[data-part]')) showTip(g.dataset.id, e); else hideTip();
+});
+svg.addEventListener('pointerleave', ()=>{ hideTip(); });
+svg.addEventListener('pointerup', e=>{
+  if(ui.drag){
+    const d = ui.drag; ui.drag = null;
+    if(d.moved) save(); else markerClick(d.id);
+    return;
+  }
+  if(ui.down){
+    const moved = Math.hypot(e.clientX-ui.down.sx, e.clientY-ui.down.sy) > 4; ui.down = null;
+    if(moved) return;
+    if(ui.edit) placePoint(clamp01(svgPt(e)));
+    else if(ui.hl){ ui.hl = null; renderMarkers(); renderNotes(); }
+  }
+});
+
+function placePoint(p){
+  if(!ui.pending){ ui.pending = p; renderMarkers(); return; }
+  const from = ui.pending; ui.pending = null; renderMarkers();
+  openEditor(null, {from, to:p});
+}
+function markerClick(id){
+  if(ui.edit){ openEditor(id); return; }
+  ui.hl = ui.hl===id ? null : id;
+  renderMarkers(); renderNotes();
+  if(ui.hl) document.querySelector(`.card[data-id="${id}"]`)?.scrollIntoView({block:'nearest', behavior:'smooth'});
+}
+
+/* ---------- notes interaction ---------- */
+$('#cards').addEventListener('click', e=>{
+  const th = e.target.closest('[data-full]');
+  if(th){ openLightbox(images.get(findLu(th.dataset.full).img)); return; }
+  const c = e.target.closest('.card'); if(!c) return;
+  if(ui.edit) openEditor(c.dataset.id);
+  else { ui.hl = ui.hl===c.dataset.id ? null : c.dataset.id; renderMarkers(); renderNotes(); }
+});
+$('#cards').addEventListener('pointerover', e=>{
+  if(ui.hl && !e.target.closest('.card')) return;
+  const c = e.target.closest('.card');
+  if(c && !c.classList.contains('hl') && !document.querySelector('.card.hl')){ svg.classList.add('has-hl'); svg.querySelector(`.lu[data-id="${c.dataset.id}"]`)?.classList.add('hl'); }
+});
+$('#cards').addEventListener('pointerout', e=>{
+  const c = e.target.closest('.card');
+  if(c && !c.contains(e.relatedTarget) && !ui.hl){ svg.classList.remove('has-hl'); svg.querySelectorAll('.lu.hl').forEach(g=>g.classList.remove('hl')); }
+});
+
+function openLightbox(src){ if(!src) return; const lb=$('#lightbox'); lb.querySelector('img').src=src; lb.style.display='grid'; }
+$('#lightbox').onclick = () => $('#lightbox').style.display='none';
+
+/* ---------- editor dialog ---------- */
+const dlg = $('#dlg');
+$('#techList').innerHTML = TECHS.map(t=>`<option value="${esc(t)}">`).join('');
+
+function openEditor(id, pts){
+  hideTip();
+  if(id){
+    const l = findLu(id); if(!l) return;
+    ui.draft = {...l, isNew:false, shot:undefined};
+  } else {
+    ui.draft = {id:uid(), type:ui.placeType, side:ui.lastSide, tech:'', title:'', desc:'', from:pts.from, to:pts.to, img:null, isNew:true, shot:undefined};
+  }
+  const d = ui.draft;
+  $('#dlgTitle').textContent = d.isNew ? 'New lineup' : `Edit lineup #${curMap().lineups.findIndex(l=>l.id===d.id)+1}`;
+  $('#fTitle').value = d.title; $('#fSide').value = d.side; $('#fTech').value = d.tech; $('#fDesc').value = d.desc;
+  $('#dlgDelete').style.display = d.isNew ? 'none' : '';
+  renderTypePick(); renderShot();
+  dlg.showModal();
+  setTimeout(()=>$('#fTitle').focus(), 0);
+}
+function renderTypePick(){
+  $('#typePick').innerHTML = Object.entries(TYPES).map(([k,t])=>
+    `<button type="button" class="chip${ui.draft.type===k?' on':''}" data-t="${k}"><span class="dot" style="background:${t.color}"></span>${t.label}</button>`).join('');
+}
+$('#typePick').addEventListener('click', e=>{ const b=e.target.closest('[data-t]'); if(b){ ui.draft.type=b.dataset.t; renderTypePick(); } });
+function draftShot(){ const d=ui.draft; return d.shot!==undefined ? d.shot : (d.img && images.get(d.img)); }
+function renderShot(){
+  const s = draftShot();
+  $('#shotPreview').innerHTML = s ? `<img src="${s}" alt="">` : '';
+  $('#shotRemove').style.display = s ? '' : 'none';
+}
+async function setShotFile(f){ if(!f || !f.type.startsWith('image/')) return; ui.draft.shot = await fileToData(f, 1600); renderShot(); }
+$('#shotPick').onclick = () => $('#shotFile').click();
+$('#shotFile').onchange = e => { setShotFile(e.target.files[0]); e.target.value=''; };
+$('#shotRemove').onclick = () => { ui.draft.shot = null; renderShot(); };
+dropZone($('#shotZone'), setShotFile);
+
+$('#dlgCancel').onclick = () => dlg.close();
+dlg.addEventListener('close', ()=>{ ui.draft = null; });
+$('#dlgSave').onclick = async () => {
+  const d = ui.draft, m = curMap();
+  d.title = $('#fTitle').value.trim(); d.side = $('#fSide').value; d.tech = $('#fTech').value.trim(); d.desc = $('#fDesc').value.trim();
+  ui.lastSide = d.side === 'Both' ? ui.lastSide : d.side;
+  if(d.shot !== undefined){
+    if(d.img) await delImg(d.img);
+    d.img = d.shot ? await putImg(d.shot) : null;
+  }
+  const clean = {id:d.id, type:d.type, side:d.side, tech:d.tech, title:d.title, desc:d.desc, from:d.from, to:d.to, img:d.img};
+  if(d.isNew) m.lineups.push(clean);
+  else { const i = m.lineups.findIndex(l=>l.id===d.id); if(i>=0) m.lineups[i] = clean; }
+  if(!ui.show.has(clean.type)) ui.show.add(clean.type);
+  save(); dlg.close(); renderAll();
+};
+$('#dlgDelete').onclick = async () => {
+  const d = ui.draft, m = curMap();
+  if(!confirm('Delete this lineup and its screenshot?')) return;
+  const i = m.lineups.findIndex(l=>l.id===d.id);
+  if(i>=0){ await delImg(m.lineups[i].img); m.lineups.splice(i,1); }
+  if(ui.hl===d.id) ui.hl=null;
+  save(); dlg.close(); renderAll();
+};
+$('#fTitle').addEventListener('keydown', e=>{ if(e.key==='Enter'){ e.preventDefault(); $('#dlgSave').click(); } });
+
+/* ---------- radar / maps ---------- */
+async function setRadar(data){
+  const m = curMap();
+  if(m.radar) await delImg(m.radar);
+  m.radar = await putImg(data);
+  save(); renderAll(); toast('Radar set for '+m.name);
+}
+async function setRadarFile(f){ if(!f || !f.type.startsWith('image/')) return; setRadar(await fileToData(f, 2048)); }
+function askRadarUrl(){
+  const u = prompt('Paste a direct link to a radar image (png/jpg/webp):');
+  if(u && /^https?:\/\//i.test(u.trim())) setRadar(u.trim());
+}
+$('#phFile').onclick = () => $('#radarFile').click();
+$('#phUrl').onclick = askRadarUrl;
+$('#radarFile').onchange = e => { setRadarFile(e.target.files[0]); e.target.value=''; };
+dropZone($('#placeholder'), setRadarFile);
+dropZone($('#stage'), f => { if(ui.edit || !curMap().radar) setRadarFile(f); });
+
+function mapMenu(){
+  const m = curMap();
+  const c = prompt(`Map "${m.name}" — type a number:\n1  Rename\n2  Replace radar from file\n3  Replace radar from URL\n4  Reset to official radar\n5  Delete map and all its lineups`);
+  if(c==='1'){ const n = prompt('New name:', m.name); if(n && n.trim()){ m.name=n.trim(); save(); renderAll(); } }
+  else if(c==='2') $('#radarFile').click();
+  else if(c==='3') askRadarUrl();
+  else if(c==='4'){ if(!m.defaultRadar) return toast('No official radar for this map'); if(confirm('Switch back to the official radar? Lineups are kept.')){ delImg(m.radar); m.radar=null; save(); renderAll(); } }
+  else if(c==='5'){
+    if(state.maps.length===1) return toast('Keep at least one map');
+    if(!confirm(`Delete ${m.name} and its ${m.lineups.length} lineup(s)? This cannot be undone (unless you have an export).`)) return;
+    delImg(m.radar); m.lineups.forEach(l=>delImg(l.img));
+    state.maps = state.maps.filter(x=>x!==m); state.current = state.maps[0].id; save(); renderAll();
+  }
+}
+function addMap(){
+  const n = prompt('Map name:'); if(!n || !n.trim()) return;
+  const m = {id:uid(), name:n.trim(), radar:null, lineups:[]};
+  state.maps.push(m); state.current = m.id; save(); renderAll();
+}
+
+function dropZone(el, onFile){
+  el.addEventListener('dragover', e=>{ if([...e.dataTransfer.types].includes('Files')){ e.preventDefault(); el.classList.add('drag'); } });
+  el.addEventListener('dragleave', ()=>el.classList.remove('drag'));
+  el.addEventListener('drop', e=>{ e.preventDefault(); e.stopPropagation(); el.classList.remove('drag'); const f=[...e.dataTransfer.files].find(f=>f.type.startsWith('image/')); if(f) onFile(f); });
+}
+
+document.addEventListener('paste', e=>{
+  const f = [...(e.clipboardData?.files||[])].find(f=>f.type.startsWith('image/'));
+  if(!f) return;
+  if(dlg.open){ e.preventDefault(); setShotFile(f); }
+  else if(ui.edit || !curMap().radar){ e.preventDefault(); setRadarFile(f); }
+});
+
+/* ---------- toolbar / keys ---------- */
+function toggleEdit(){ ui.edit = !ui.edit; ui.pending = null; hideTip(); renderAll(); }
+$('#editBtn').onclick = toggleEdit;
+document.querySelectorAll('[data-side]').forEach(b=>b.onclick=()=>{ ui.side=b.dataset.side; renderToolbar(); renderMarkers(); renderNotes(); });
+
+document.addEventListener('keydown', e=>{
+  if(dlg.open || e.ctrlKey || e.metaKey || e.altKey || e.target.closest('input,textarea,select')) return;
+  const k = e.key.toLowerCase();
+  if(k==='escape'){
+    if($('#lightbox').style.display==='grid') $('#lightbox').style.display='none';
+    else if(ui.pending){ ui.pending=null; renderMarkers(); }
+    else if(ui.hl){ ui.hl=null; renderMarkers(); renderNotes(); }
+    return;
+  }
+  if(k==='e'){ toggleEdit(); return; }
+  if(ui.edit){ const t = Object.entries(TYPES).find(([,v])=>v.key===k); if(t){ ui.placeType=t[0]; renderToolbar(); if(ui.pending) renderMarkers(); } }
+});
+
+/* notes resizer */
+(()=>{
+  let saved = null; try{ saved = localStorage.getItem('cs2ub-notes-h'); }catch{}
+  if(saved) document.body.style.setProperty('--notes-h', saved);
+  let drag = false;
+  $('#resizer').addEventListener('pointerdown', e=>{ drag=true; e.target.setPointerCapture(e.pointerId); });
+  $('#resizer').addEventListener('pointermove', e=>{
+    if(!drag) return;
+    const h = Math.min(innerHeight*0.75, Math.max(60, innerHeight - e.clientY)) + 'px';
+    document.body.style.setProperty('--notes-h', h); layout();
+  });
+  $('#resizer').addEventListener('pointerup', ()=>{ drag=false; try{ localStorage.setItem('cs2ub-notes-h', document.body.style.getPropertyValue('--notes-h')); }catch{} });
+})();
+new ResizeObserver(()=>{ layout(); if(state && curMap().radar) renderMarkers(); }).observe($('#stage'));
+
+/* ---------- export / import ---------- */
+$('#exportBtn').onclick = () => {
+  const imgs = Object.fromEntries(images);
+  const blob = new Blob([JSON.stringify({app:'cs2-utility-board', version:1, state, images:imgs})], {type:'application/json'});
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = `cs2-utility-${new Date().toISOString().slice(0,10)}.json`; a.click();
+  setTimeout(()=>URL.revokeObjectURL(a.href), 5000);
+};
+$('#importBtn').onclick = () => $('#importFile').click();
+$('#importFile').onchange = async e => {
+  const f = e.target.files[0]; e.target.value=''; if(!f) return;
+  try{
+    const data = JSON.parse(await f.text());
+    if(data.app!=='cs2-utility-board' || !data.state?.maps) throw new Error('Not a CS2 Utility Board backup');
+    if(!confirm('Replace everything currently saved with this backup?')) return;
+    await tx('img','readwrite',s=>s.clear());
+    images = new Map(Object.entries(data.images||{}));
+    if(db) await new Promise((res,rej)=>{ const t=db.transaction('img','readwrite'); const s=t.objectStore('img'); for(const [k,v] of images) s.put(v,k); t.oncomplete=res; t.onerror=()=>rej(t.error); });
+    state = data.state; ui.hl=null; ui.pending=null; save(); renderAll(); toast('Backup imported');
+  }catch(err){ alert('Import failed: '+err.message); }
+};
+
+/* ---------- boot ---------- */
+(async()=>{
+  try{ db = await openDB(); await loadAllImgs(); state = await tx('kv','readonly',s=>s.get('state')); }
+  catch(err){ db = null; state = null; toast('Storage unavailable — changes will not be saved. Use Export.'); }
+  if(!state?.maps?.length) state = freshState(); else migrate();
+  save();
+  navigator.storage?.persist?.();
+  renderAll();
+})();
+</script>
+</body>
+</html>
