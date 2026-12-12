@@ -22,6 +22,9 @@ It's a single static page (`index.html`). There's no build step, no server and n
 | `E` | Toggle edit mode |
 | `S` `F` `M` `H` | Choose smoke / flash / molotov / HE (edit mode) |
 | `Esc` | Cancel the current placement / clear highlight / close image |
+| Scroll wheel | Zoom in / out around the cursor |
+| Drag the map | Pan when zoomed in (left-drag on empty map, or right / middle-drag anywhere) |
+| `+` `-` `0` | Zoom in / zoom out / reset zoom |
 
 ## Use it
 

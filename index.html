@@ -43,7 +43,11 @@ kbd{background:#2a2f3a;border-radius:3px;padding:0 4px;font-size:11px}
 
 /* stage */
 #stage{position:relative;overflow:hidden;display:flex;align-items:center;justify-content:center;min-height:0}
-#board{position:relative;display:none}
+#board{position:relative;display:none;transform-origin:0 0;will-change:transform}
+#zoomCtl{position:absolute;right:12px;bottom:12px;display:none;gap:4px;align-items:center;background:#0b0d11cc;border:1px solid var(--line);border-radius:8px;padding:4px;z-index:5}
+#zoomCtl button{padding:3px 9px;min-width:30px}
+#zoomPct{min-width:44px;text-align:center;font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+body.panning, body.panning #board svg{cursor:grabbing !important}
 #board img{width:100%;height:100%;display:block;user-select:none;-webkit-user-drag:none}
 #board svg{position:absolute;inset:0;width:100%;height:100%;touch-action:none}
 body.editing #board svg{cursor:crosshair}
@@ -144,6 +148,12 @@ textarea{min-height:80px;resize:vertical}
   <div id="board">
     <img id="radar" alt="">
     <svg id="svg" xmlns="http://www.w3.org/2000/svg"></svg>
+  </div>
+  <div id="zoomCtl" title="Scroll to zoom · drag the map to pan · 0 to reset">
+    <button id="zoomOut" title="Zoom out (-)">−</button>
+    <span id="zoomPct">100%</span>
+    <button id="zoomIn" title="Zoom in (+)">+</button>
+    <button id="zoomReset" title="Reset zoom (0)">⟲</button>
   </div>
 </main>
 
@@ -300,7 +310,7 @@ function renderMaps(){
     const b = document.createElement('button');
     b.textContent = m.name + (m.lineups.length ? ` (${m.lineups.length})` : '');
     b.className = m.id===state.current ? 'on' : '';
-    b.onclick = () => { state.current = m.id; ui.pending=null; ui.hl=null; save(); renderAll(); };
+    b.onclick = () => { state.current = m.id; ui.pending=null; ui.hl=null; resetView(); save(); renderAll(); };
     box.appendChild(b);
   }
   if(ui.edit){
@@ -335,14 +345,14 @@ function renderBoard(){
   const m = curMap();
   const src = (m.radar && images.get(m.radar)) || m.defaultRadar;
   $('#phName').textContent = m.name;
-  if(!src){ $('#board').style.display='none'; $('#placeholder').style.display='block'; return; }
+  if(!src){ $('#board').style.display='none'; $('#placeholder').style.display='block'; $('#zoomCtl').style.display='none'; return; }
   $('#placeholder').style.display='none'; $('#board').style.display='block';
   const img = $('#radar'), key = m.radar || m.defaultRadar;
   if(img.dataset.key !== key){
     img.dataset.key = key;
     img.onload = () => { nat = {w:img.naturalWidth||1024, h:img.naturalHeight||1024}; layout(); renderMarkers(); cacheRadar(m); };
     img.onerror = () => {
-      $('#board').style.display='none'; $('#placeholder').style.display='block';
+      $('#board').style.display='none'; $('#placeholder').style.display='block'; $('#zoomCtl').style.display='none';
       toast(m.radar ? 'Could not load the radar image for '+m.name : 'Could not download the official radar for '+m.name+' (offline?) — add your own image');
     };
     img.src = src;
@@ -356,7 +366,42 @@ function layout(){
   let w = cw, h = w/ar;
   if(h > ch){ h = ch; w = h*ar; }
   Object.assign($('#board').style, {width:Math.max(0,w)+'px', height:Math.max(0,h)+'px'});
+  applyView();
 }
+
+/* ---------- zoom / pan ---------- */
+const view = {z:1, tx:0, ty:0};
+const ZMIN = 1, ZMAX = 8;
+function applyView(){
+  const b = $('#board'), w = b.offsetWidth, h = b.offsetHeight;
+  view.z = Math.min(ZMAX, Math.max(ZMIN, view.z));
+  // keep the map covering its frame: no panning past the edges
+  view.tx = Math.min(0, Math.max(w - w*view.z, view.tx));
+  view.ty = Math.min(0, Math.max(h - h*view.z, view.ty));
+  b.style.transform = `translate(${view.tx}px,${view.ty}px) scale(${view.z})`;
+  $('#zoomCtl').style.display = b.style.display === 'block' ? 'flex' : 'none';
+  $('#zoomPct').textContent = Math.round(view.z*100) + '%';
+}
+function zoomAt(cx, cy, factor){
+  const b = $('#board'), r = b.getBoundingClientRect();
+  const baseX = r.left - view.tx, baseY = r.top - view.ty;           // untransformed top-left on screen
+  const lx = (cx - r.left) / view.z, ly = (cy - r.top) / view.z;     // point under cursor, in board pixels
+  view.z = Math.min(ZMAX, Math.max(ZMIN, view.z * factor));
+  view.tx = cx - baseX - lx*view.z; view.ty = cy - baseY - ly*view.z;
+  applyView(); renderMarkers(); hideTip();
+}
+function zoomCenter(factor){ const r = $('#board').getBoundingClientRect(); zoomAt(r.left + r.width/2, r.top + r.height/2, factor); }
+function resetView(){ view.z = 1; view.tx = 0; view.ty = 0; applyView(); }
+$('#stage').addEventListener('wheel', e=>{
+  if($('#board').style.display === 'none') return;
+  e.preventDefault();
+  const step = e.deltaMode === 1 ? e.deltaY*16 : e.deltaY;           // lines → pixels
+  zoomAt(e.clientX, e.clientY, Math.exp(-step * 0.0015));
+}, {passive:false});
+$('#stage').addEventListener('contextmenu', e=>{ if(e.target.closest('#board')) e.preventDefault(); });
+$('#zoomIn').onclick = () => zoomCenter(1.4);
+$('#zoomOut').onclick = () => zoomCenter(1/1.4);
+$('#zoomReset').onclick = () => { resetView(); renderMarkers(); };
 
 function renderMarkers(){
   const svg = $('#svg'), m = curMap(), W = nat.w, H = nat.h, u = W/1000;
@@ -435,16 +480,24 @@ const svg = $('#svg');
 function svgPt(e){ const r = svg.getBoundingClientRect(); return {x:(e.clientX-r.left)/r.width, y:(e.clientY-r.top)/r.height}; }
 
 svg.addEventListener('pointerdown', e=>{
-  if(e.button !== 0) return;
-  const mk = e.target.closest('[data-part]');
+  if(e.button !== 0 && e.button !== 1 && e.button !== 2) return;
+  const mk = e.button === 0 && e.target.closest('[data-part]');
   if(mk && !ui.pending){
     ui.drag = {id:mk.closest('[data-id]').dataset.id, part:mk.dataset.part, sx:e.clientX, sy:e.clientY, moved:false};
     svg.setPointerCapture(e.pointerId); hideTip(); return;
   }
-  ui.down = {sx:e.clientX, sy:e.clientY};
+  if(e.button === 1) e.preventDefault();  // no autoscroll on middle-click
+  // left-drag on empty map, or right/middle-drag anywhere, pans; a plain left click still places/clears
+  ui.down = {sx:e.clientX, sy:e.clientY, tx:view.tx, ty:view.ty, btn:e.button, panning:false};
+  svg.setPointerCapture(e.pointerId);
 });
 svg.addEventListener('pointermove', e=>{
   const p = clamp01(svgPt(e)); ui.mouse = p;
+  if(ui.down){
+    const dx = e.clientX-ui.down.sx, dy = e.clientY-ui.down.sy;
+    if(!ui.down.panning && Math.hypot(dx,dy) > 4 && view.z > 1){ ui.down.panning = true; document.body.classList.add('panning'); hideTip(); }
+    if(ui.down.panning){ view.tx = ui.down.tx + dx; view.ty = ui.down.ty + dy; applyView(); if(ui.pending) renderMarkers(); return; }
+  }
   if(ui.drag){
     if(!ui.edit) return;
     if(!ui.drag.moved && Math.hypot(e.clientX-ui.drag.sx, e.clientY-ui.drag.sy) < 4) return;
@@ -464,8 +517,8 @@ svg.addEventListener('pointerup', e=>{
     return;
   }
   if(ui.down){
-    const moved = Math.hypot(e.clientX-ui.down.sx, e.clientY-ui.down.sy) > 4; ui.down = null;
-    if(moved) return;
+    const d = ui.down; ui.down = null; document.body.classList.remove('panning');
+    if(d.panning || d.btn !== 0 || Math.hypot(e.clientX-d.sx, e.clientY-d.sy) > 4) return;
     if(ui.edit) placePoint(clamp01(svgPt(e)));
     else if(ui.hl){ ui.hl = null; renderMarkers(); renderNotes(); }
   }
@@ -633,6 +686,9 @@ document.addEventListener('keydown', e=>{
     return;
   }
   if(k==='e'){ toggleEdit(); return; }
+  if(k==='0'){ resetView(); renderMarkers(); return; }
+  if(k==='+' || k==='='){ zoomCenter(1.4); return; }
+  if(k==='-'){ zoomCenter(1/1.4); return; }
   if(ui.edit){ const t = Object.entries(TYPES).find(([,v])=>v.key===k); if(t){ ui.placeType=t[0]; renderToolbar(); if(ui.pending) renderMarkers(); } }
 });
 
